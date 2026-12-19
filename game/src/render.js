@@ -176,14 +176,28 @@ function drawSky(ctx, w, h, state, project, cam) {
   ctx.fill();
 }
 
+const colorCache = new Map();
+let colorCachePalette = null;
+function cachedTerrainColor(x, z, hgt, pal) {
+  if (colorCachePalette !== pal) { colorCache.clear(); colorCachePalette = pal; }
+  const key = `${x},${z}`;
+  let c = colorCache.get(key);
+  if (!c) {
+    if (colorCache.size > 60000) colorCache.clear();
+    c = terrainColor(x, z, hgt, pal);
+    colorCache.set(key, c);
+  }
+  return c;
+}
+
 function drawTerrain(ctx, w, h, state, project, cam) {
   const pal = state.palette;
   const p = state.plane;
   const layers = [
-    { step: 200, range: 3400 },
-    { step: 32, range: 864 },
+    { step: 260, range: 3380, seam: false },
+    { step: 36, range: 828, seam: true },
   ];
-  for (const { step, range } of layers) {
+  for (const { step, range, seam } of layers) {
     const x0 = Math.floor((p.x - range) / step) * step;
     const z0 = Math.floor((p.z - range) / step) * step;
     const n = Math.ceil((range * 2) / step) + 1;
@@ -213,7 +227,7 @@ function drawTerrain(ctx, w, h, state, project, cam) {
     }
     quads.sort((q1, q2) => q2.dist - q1.dist);
     for (const q of quads) {
-      const base = terrainColor(q.mx, q.mz, q.mh, pal);
+      const base = cachedTerrainColor(q.mx, q.mz, q.mh, pal);
       const shade = clamp(1 + q.slopeShade * 0.55, 0.62, 1.22);
       const fogF = 1 - Math.exp(-q.dist / 2400);
       const r = lerp(base[0] * shade, pal.fog[0], fogF);
@@ -227,9 +241,11 @@ function drawTerrain(ctx, w, h, state, project, cam) {
       ctx.closePath();
       ctx.fillStyle = `rgb(${r | 0},${g | 0},${bch | 0})`;
       ctx.fill();
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      if (seam) {
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
   }
   void w; void h;

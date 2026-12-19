@@ -62,7 +62,22 @@ function airfieldBlend(x, z) {
   return best;
 }
 
+// The renderer asks for the same grid vertices every frame; cache integer
+// coordinates (terrain mesh, scatter) so the heightfield costs once.
+const heightCache = new Map();
 export function heightAt(x, z) {
+  const cacheable = Number.isInteger(x) && Number.isInteger(z);
+  const key = cacheable ? x * 100000 + z : 0;
+  if (cacheable && heightCache.has(key)) return heightCache.get(key);
+  const h = computeHeight(x, z);
+  if (cacheable) {
+    if (heightCache.size > 60000) heightCache.clear();
+    heightCache.set(key, h);
+  }
+  return h;
+}
+
+function computeHeight(x, z) {
   const rc = riverCenter(z);
   const dRiver = Math.abs(x - rc);
   const hills = fbm(x * 0.0016, z * 0.0016);
